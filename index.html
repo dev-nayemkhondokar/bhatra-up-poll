@@ -2603,7 +2603,23 @@
           });
         });
 
-        document.getElementById('confirmVoteBtn').addEventListener('click', () => {
+
+        // এক IP থেকে একবারই ভোট: পাবলিক IP এনে হ্যাশ করে ভোটারের সাথে রাখা হয়
+        let myIpHash = null;
+        const ipReady = (async () => {
+          const hashIp = (ip) => { let h = 5381; const t = 'ip:' + ip; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return 'ip' + h.toString(36); };
+          for (const url of ['https://api.ipify.org?format=json', 'https://api64.ipify.org?format=json']) {
+            try {
+              const r = await fetch(url);
+              const j = await r.json();
+              if (j && j.ip) { myIpHash = hashIp(j.ip); return myIpHash; }
+            } catch (e) { /* পরেরটা চেষ্টা */ }
+          }
+          return null;
+        })();
+
+        document.getElementById('confirmVoteBtn').addEventListener('click', async () => {
+
           if (pendingCandidateId === null) return;
           if (pollClosed()) {
             document.getElementById('voterError').textContent = 'ভোট গ্রহণের সময় শেষ।';
@@ -2634,7 +2650,14 @@
             catchDuplicate(voterName, true);
             return;
           }
-          state.voters.push({ name: voterName, ward: Number(ward), choice: (CANDIDATES.find((c) => c.id === pendingCandidateId) || {}).name });
+          await ipReady;
+          if (myIpHash && state.voters.some((v) => v.ip && v.ip === myIpHash)) {
+            pendingCandidateId = null;
+            closeModal('confirmModal');
+            catchDuplicate(voterName, true);
+            return;
+          }
+          state.voters.push({ name: voterName, ward: Number(ward), ip: myIpHash || '', choice: (CANDIDATES.find((c) => c.id === pendingCandidateId) || {}).name });
           state.wards[ward] = state.wards[ward] || {};
           state.wards[ward][pendingCandidateId] = (state.wards[ward][pendingCandidateId] || 0) + 1;
           state.counts[pendingCandidateId] = (state.counts[pendingCandidateId] || 0) + 1;
