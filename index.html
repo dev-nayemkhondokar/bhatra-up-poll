@@ -1377,6 +1377,10 @@
       let firestoreDb = null;
       let firebaseAuth = null;
       let pollDocRef = null;
+      let configDocRef = null;
+      let configPushTimer = null;
+      let lastConfigWriteId = null;
+      let configFirstSnapshot = false;
       let syncBaseState = null;      // last state known to match Firestore
       let syncDirty = false;         // local changes not yet confirmed in Firestore
       let pushTimer = null;
@@ -1523,6 +1527,62 @@
         }
       }
 
+
+      function configPayload() {
+        const cleanBoard = { ...board };
+        delete cleanBoard.pass;
+        return {
+          clientId: CLIENT_ID,
+          candidates: CANDIDATES.map((c) => ({ id: c.id, name: c.name, role: c.role, photo: c.photo || '' })),
+          board: cleanBoard,
+          updatedAt: Date.now(),
+          writeId: CLIENT_ID + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+        };
+      }
+      function scheduleConfigPush() {
+        if (!configDocRef) return;
+        clearTimeout(configPushTimer);
+        configPushTimer = setTimeout(pushConfigToFirestore, 600);
+      }
+      async function pushConfigToFirestore() {
+        if (!configDocRef) return;
+        const payload = configPayload();
+        if (JSON.stringify(payload).length > 950000) {
+          showToast('ছবির সাইজ বেশি, সার্ভারে সংরক্ষণ করা যায়নি।');
+          return;
+        }
+        lastConfigWriteId = payload.writeId;
+        try {
+          await configDocRef.set(payload);
+        } catch (err) {
+          console.warn('Config push failed (offline/rules?):', err && err.message);
+          configPushTimer = setTimeout(pushConfigToFirestore, 15000);
+        }
+      }
+      function applyRemoteConfig(data) {
+        if (Array.isArray(data.candidates) && data.candidates.length) {
+          CANDIDATES = normalise(data.candidates);
+          try { window.localStorage.setItem(LIST_KEY, JSON.stringify({ stamp: BAKED.stamp, candidates: CANDIDATES })); } catch (err) { /* cache only */ }
+        }
+        if (data.board && typeof data.board === 'object') {
+          const localPass = board.pass;
+          board = { ...BOARD_DEFAULT, ...data.board };
+          delete board.pass;
+          if (localPass) board.pass = localPass;
+          try { window.localStorage.setItem(BOARD_KEY, JSON.stringify({ stamp: BAKED.stamp, board })); } catch (err) { /* cache only */ }
+        }
+        try { applyBoard(); } catch (err) { /* DOM not ready yet */ }
+        try { syncAll(); } catch (err) { /* first render will catch up */ }
+      }
+      function localConfigDiffersFromBaked() {
+        try {
+          const baked = normalise(BAKED.candidates);
+          if (JSON.stringify(CANDIDATES.map((c) => [c.id, c.name, c.photo])) !== JSON.stringify(baked.map((c) => [c.id, c.name, c.photo]))) return true;
+          const savedBoard = JSON.parse(window.localStorage.getItem(BOARD_KEY));
+          return Boolean(savedBoard && savedBoard.stamp === BAKED.stamp);
+        } catch (err) { return false; }
+      }
+
       function initFirebaseSync() {
         if (typeof firebase === 'undefined') {
           console.warn('Firebase SDK did not load (offline?); using localStorage only.');
@@ -1533,6 +1593,7 @@
           firestoreDb = firebase.firestore();
           firebaseAuth = firebase.auth();
           pollDocRef = firestoreDb.collection('poll').doc('main');
+          configDocRef = firestoreDb.collection('poll').doc('config');
         } catch (err) {
           console.warn('Firebase init failed; using localStorage only.', err);
           return;
@@ -1581,6 +1642,23 @@
         }, (err) => {
           console.warn('Firestore listener error (offline/rules?):', err && err.message);
         });
+        configDocRef.onSnapshot((snap) => {
+          if (!snap.exists) {
+            if (!configFirstSnapshot) {
+              configFirstSnapshot = true;
+              // Seed only from a device that actually customised candidates/board
+              // (the admin device with photos), not from a default visitor.
+              if (localConfigDiffersFromBaked()) scheduleConfigPush();
+            }
+            return;
+          }
+          configFirstSnapshot = true;
+          const data = snap.data() || {};
+          if (data.writeId && data.writeId === lastConfigWriteId) return;
+          applyRemoteConfig(data);
+        }, (err) => {
+          console.warn('Config listener error (offline/rules?):', err && err.message);
+        });
         if (syncDirty) scheduleFirestorePush(loadState());
       }
       initFirebaseSync();
@@ -1623,6 +1701,7 @@
         });
         const store = () => {
           try { window.localStorage.setItem(BOARD_KEY, JSON.stringify({ stamp: BAKED.stamp, board })); } catch (err) { showToast('সংরক্ষণ করা যায়নি।'); }
+          scheduleConfigPush();
         };
         Object.entries(fields).forEach(([id, key]) => {
           document.getElementById(id).addEventListener('input', (e) => {
@@ -1996,6 +2075,7 @@
         }
         CANDIDATES = normalise(list);
         syncAll();
+        scheduleConfigPush();
         return true;
       }
 
