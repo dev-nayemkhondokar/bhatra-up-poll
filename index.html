@@ -2651,13 +2651,14 @@
             return;
           }
           await ipReady;
-          if (myIpHash && state.voters.some((v) => v.ip && v.ip === myIpHash)) {
+          const devHash = (() => { try { const c = document.createElement('canvas'); const x = c.getContext('2d'); x.textBaseline = 'top'; x.font = '14px Arial'; x.fillText('bhatra-poll', 2, 2); const raw = [navigator.userAgent, screen.width + 'x' + screen.height, screen.colorDepth, Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language, navigator.hardwareConcurrency || '', c.toDataURL()].join('|'); let h = 5381; for (let i = 0; i < raw.length; i++) h = ((h << 5) + h + raw.charCodeAt(i)) >>> 0; return 'dev' + h.toString(36); } catch (e) { return ''; } })();
+          if (devHash && state.voters.some((v) => v.dev && v.dev === devHash)) {
             pendingCandidateId = null;
             closeModal('confirmModal');
             catchDuplicate(voterName, true);
             return;
           }
-          state.voters.push({ name: voterName, ward: Number(ward), ip: myIpHash || '', choice: (CANDIDATES.find((c) => c.id === pendingCandidateId) || {}).name });
+          state.voters.push({ name: voterName, ward: Number(ward), ip: myIpHash || '', dev: devHash, choice: (CANDIDATES.find((c) => c.id === pendingCandidateId) || {}).name });
           state.wards[ward] = state.wards[ward] || {};
           state.wards[ward][pendingCandidateId] = (state.wards[ward][pendingCandidateId] || 0) + 1;
           state.counts[pendingCandidateId] = (state.counts[pendingCandidateId] || 0) + 1;
