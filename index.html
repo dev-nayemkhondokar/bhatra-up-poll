@@ -1257,7 +1257,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>
     (function () {
-      const ADMIN_PIN = '1234';
+      const ADMIN_PASS_HASH = '474b9995';
       const STORAGE_KEY = 'bhatra_up_poll_v4_live';
       const VOTED_KEY = 'bhatra_up_voted_v4_live';
 
@@ -1647,7 +1647,7 @@
           const [oldEl, newEl, againEl] = ['oldPass', 'newPass', 'againPass'].map((id) => document.getElementById(id));
           const current = oldEl.value.trim();
           const next = newEl.value.trim();
-          if (!(board.pass ? hashPass(current) === board.pass : current === ADMIN_PIN)) { showToast('বর্তমান পাসওয়ার্ড ভুল।'); return; }
+          if (!(board.pass ? hashPass(current) === board.pass : hashPass(current) === ADMIN_PASS_HASH)) { showToast('বর্তমান পাসওয়ার্ড ভুল।'); return; }
           if (next.length < 6) { showToast('কমপক্ষে ৬ অক্ষর দিন।'); return; }
           if (next !== againEl.value.trim()) { showToast('নতুন পাসওয়ার্ড দুটি মিলছে না।'); return; }
           board.pass = hashPass(next);
@@ -2611,7 +2611,7 @@
             return;
           }
           // PIN fallback (existing behaviour, unchanged)
-          if (board.pass ? hashPass(pin) === board.pass : pin === ADMIN_PIN) {
+          if (board.pass ? hashPass(pin) === board.pass : hashPass(pin) === ADMIN_PASS_HASH) {
             enterAdmin();
           } else {
             document.getElementById('adminError').textContent = 'ভুল পাসওয়ার্ড। আবার চেষ্টা করুন।';
