@@ -1073,6 +1073,13 @@
         <label class="field"><input id="rBadge" type="checkbox"> উপরে ফলাফল অপশনটি দেখান</label>
         <label class="field"><input id="rAuto" type="checkbox"> ভোটের সময় শেষ হলে ফলাফল নিজে থেকে প্রকাশ হবে</label>
         <p class="edit-note">এখনই প্রকাশ করতে বা লুকাতে উপরের "ফলাফল প্রকাশ করুন / লুকান" বাটন ব্যবহার করুন।</p>
+        <h4 class="edit-title">ফলাফলের ডিজাইন ছবি</h4>
+        <p class="edit-note">আসল percentage দিয়ে সুন্দর করে ডিজাইন করা পোস্টার ছবি এখানে দিলে, ফলাফল প্রকাশের পর percentage তালিকার বদলে ওই ছবিটাই ওয়েবসাইটে দেখাবে। ছবি সরিয়ে দিলে আগের percentage তালিকা ফিরে আসবে।</p>
+        <div class="admin-toolbar">
+          <label class="btn btn-primary">ছবি বাছুন<input id="resultImageFile" type="file" accept="image/*" hidden></label>
+          <button id="resultImageRemoveBtn" class="btn btn-outline" type="button">ছবি সরান</button>
+        </div>
+        <img id="resultImagePreview" alt="ফলাফলের ছবি" style="display:none;max-width:100%;border-radius:12px;margin-top:8px;">
 
         <h4 class="edit-title">পাসওয়ার্ড পরিবর্তন</h4>
         <input id="oldPass" class="pin-input field" type="password" placeholder="বর্তমান পাসওয়ার্ড" autocomplete="current-password" style="display:block;width:100%;">
@@ -1749,6 +1756,36 @@
           reader.readAsDataURL(file);
         });
         document.getElementById('voiceTestBtn').addEventListener('click', playClip);
+                const resultImgPreview = document.getElementById('resultImagePreview');
+        const showResultPreview = () => {
+          if (board.resultImage) { resultImgPreview.src = board.resultImage; resultImgPreview.style.display = 'block'; }
+          else { resultImgPreview.removeAttribute('src'); resultImgPreview.style.display = 'none'; }
+        };
+        showResultPreview();
+        document.getElementById('resultImageFile').addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const scale = Math.min(1, 1200 / img.width);
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.round(img.width * scale);
+              canvas.height = Math.round(img.height * scale);
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              board.resultImage = canvas.toDataURL('image/jpeg', 0.85);
+              store(); showResultPreview(); syncAll();
+              showToast('ফলাফলের ছবি যুক্ত হয়েছে। ফলাফল প্রকাশ করলেই ওয়েবসাইটে দেখাবে।');
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+        document.getElementById('resultImageRemoveBtn').addEventListener('click', () => {
+          delete board.resultImage; store(); showResultPreview(); syncAll();
+          showToast('ছবি সরানো হয়েছে। percentage তালিকা দেখাবে।');
+        });
         document.getElementById('voiceRemoveBtn').addEventListener('click', () => { delete board.voice; store(); useVoice(); showToast('আগের ভয়েস ফিরে এসেছে।'); });
       }
 
@@ -1896,6 +1933,14 @@
         section.classList.add('is-visible');
         totalEl.textContent = `মোট ভোট: ${toBnDigits(total)}`;
         list.innerHTML = '';
+        if (board.resultImage) {
+          const img = document.createElement('img');
+          img.src = board.resultImage;
+          img.alt = 'ফলাফল';
+          img.style.cssText = 'width:100%;border-radius:12px;display:block;';
+          list.appendChild(img);
+          return;
+        }
 
         const sorted = [...CANDIDATES].sort((a, b) => (state.counts[b.id] || 0) - (state.counts[a.id] || 0));
         sorted.forEach((c) => {
