@@ -1429,21 +1429,21 @@
       // so two devices voting at the same time do not overwrite each other.
       function mergeStates(base, local, remote) {
         base = normaliseState(base); local = normaliseState(local); remote = normaliseState(remote);
-        // Intentional shrink (admin reset / candidate removal) wins outright.
-        const total = (st) => Object.values(st.counts).reduce((a, b) => a + b, 0);
-        if (local.voters.length < base.voters.length && total(local) < total(base)) return local;
+        // NEVER shrink: votes can only grow. A stale/reset device must not
+        // wipe votes other devices collected (2026-12-24 incident).
         const merged = normaliseState(remote);
         const baseVoters = new Set(base.voters.map(voterKey));
         const mergedVoters = new Set(merged.voters.map(voterKey));
         local.voters.forEach((v) => {
           const k = voterKey(v);
-          if (!baseVoters.has(k) && !mergedVoters.has(k)) { merged.voters.push(v); mergedVoters.add(k); }
+          if (!mergedVoters.has(k)) { merged.voters.push(v); mergedVoters.add(k); }
         });
         const delta = (target, loc, bas) => {
           const ids = new Set([...Object.keys(loc || {}), ...Object.keys(bas || {})]);
           ids.forEach((id) => {
             const d = (Number(loc[id]) || 0) - (Number(bas[id]) || 0);
-            if (d) target[id] = Math.max(0, (Number(target[id]) || 0) + d);
+            if (d > 0) target[id] = (Number(target[id]) || 0) + d;
+            target[id] = Math.max(Number(target[id]) || 0, Number(loc[id]) || 0, Number(bas[id]) || 0);
           });
         };
         delta(merged.counts, local.counts, base.counts);
@@ -1497,9 +1497,7 @@
               result = localState;
             } else {
               const remote = normaliseState(snap.data().state);
-              result = (!baseState || stateJson(remote) === stateJson(baseState))
-                ? localState
-                : mergeStates(baseState, localState, remote);
+              result = mergeStates(baseState || remote, localState, remote);
             }
             tx.set(pollDocRef, {
               state: result,
